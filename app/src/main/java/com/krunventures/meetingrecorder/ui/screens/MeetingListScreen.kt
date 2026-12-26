@@ -521,6 +521,9 @@ private fun MeetingFullScreenTextDialog(
         replaceResultMsg = ""
     }
 
+    // 다이얼로그 창 안에서는 인셋이 0으로 읽혀, 바깥에서 읽는다 (3버튼 내비게이션이 마지막 줄을 가리는 문제)
+    val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Dialog(
         onDismissRequest = {
             if (hasUnsavedChanges) {
@@ -535,7 +538,7 @@ private fun MeetingFullScreenTextDialog(
             color = MaterialTheme.colorScheme.background,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().padding(bottom = navBarHeight)) {
                 // ── 헤더 ──
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),

@@ -633,6 +633,11 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
         Log.d(TAG, "통화녹음 폴더 등록: $uri")
     }
 
+    fun callRecordingFromUri(uri: Uri): CallRecording? = callRepo.fromUri(uri)
+
+    /** 현재 등록된 통화녹음 폴더 (화면 표시용) */
+    fun callRecordDirLabel(): String = config.safUriToDisplayPath(config.callRecordDirUri)
+
     /** 최근 통화녹음 목록 (최신순). 폴더 미등록·권한 만료 시 빈 목록 */
     fun listCallRecordings(limit: Int = 30): List<CallRecording> =
         callRepo.list(config.callRecordDirUri, config.processedCallRecordings, limit)

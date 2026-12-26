@@ -112,6 +112,20 @@ fun RecordingScreen(viewModel: RecordingViewModel) {
         if (uri != null) {
             viewModel.setCallRecordDir(uri)
             showCallPicker = true
+            Toast.makeText(recCtx, "통화녹음 폴더를 저장했습니다", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(recCtx, "폴더가 선택되지 않았습니다", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // 폴더 목록을 거치지 않고 녹음 파일 1건을 직접 골라 요약
+    val callFilePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val rec = viewModel.callRecordingFromUri(uri)
+            if (rec != null) viewModel.startCallSummary(rec, sumModeA)
+            else Toast.makeText(recCtx, "선택한 파일을 읽지 못했습니다", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -313,6 +327,11 @@ fun RecordingScreen(viewModel: RecordingViewModel) {
             onChangeFolder = {
                 showCallPicker = false
                 callFolderPicker.launch(CallRecordingRepository.initialPickerUri())
+            },
+            folderLabel = viewModel.callRecordDirLabel(),
+            onPickFile = {
+                showCallPicker = false
+                callFilePicker.launch(arrayOf("audio/*"))
             },
             onDismiss = { showCallPicker = false }
         )
@@ -1261,6 +1280,9 @@ private fun FullScreenTextDialog(
         replaceResultMsg = ""
     }
 
+    // 다이얼로그 창 안에서는 인셋이 0으로 읽혀, 바깥에서 읽는다 (3버튼 내비게이션이 마지막 줄을 가리는 문제)
+    val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     Dialog(
         onDismissRequest = {
             if (hasUnsavedChanges) {
@@ -1275,7 +1297,7 @@ private fun FullScreenTextDialog(
             color = MaterialTheme.colorScheme.background,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize().padding(bottom = navBarHeight)) {
                 // ── 헤더 ──
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1922,6 +1944,8 @@ private fun CallRecordingPickerDialog(
     onChangeMode: () -> Unit,
     onPick: (CallRecording) -> Unit,
     onChangeFolder: () -> Unit,
+    folderLabel: String,
+    onPickFile: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
@@ -2051,7 +2075,16 @@ private fun CallRecordingPickerDialog(
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "현재 폴더: $folderLabel",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onPickFile, modifier = Modifier.fillMaxWidth()) {
+                    Text("파일 직접 선택", fontSize = 14.sp)
+                }
+                Spacer(Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)

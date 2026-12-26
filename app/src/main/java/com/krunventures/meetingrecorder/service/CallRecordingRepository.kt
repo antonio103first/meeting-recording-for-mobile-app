@@ -143,6 +143,27 @@ class CallRecordingRepository(private val context: Context) {
         }
     }
 
+    /** 폴더 등록 없이 시스템 선택기로 고른 녹음 1건. 정보를 못 읽으면 null */
+    fun fromUri(uri: Uri): CallRecording? = try {
+        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null
+            fun col(n: String) = c.getColumnIndex(n).takeIf { it >= 0 && !c.isNull(it) }
+            val name = col(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                ?.let { c.getString(it) } ?: return@use null
+            parse(
+                uri = uri,
+                name = name,
+                lastModified = col(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    ?.let { c.getLong(it) } ?: System.currentTimeMillis(),
+                size = col(DocumentsContract.Document.COLUMN_SIZE)?.let { c.getLong(it) } ?: 0L,
+                processed = false
+            )
+        }
+    } catch (e: Exception) {
+        Log.e(TAG, "❌ 선택한 녹음 파일 조회 실패: $uri", e)
+        null
+    }
+
     /** 파일명에서 상대방·소속·번호·통화시각을 뽑는다. 규칙에 안 맞으면 파일명을 그대로 이름으로 쓴다. */
     private fun parse(
         uri: Uri,
