@@ -14,8 +14,10 @@ android {
         applicationId = "com.krunventures.meetingrecorder"
         minSdk = 26
         targetSdk = 35
-        versionCode = 59
-        versionName = "3.14.6"
+        versionCode = 61
+        versionName = "3.14.8"
+        // 직원 공유용 빌드(-Pstaff)는 본당·단체회의 기능 제외
+        buildConfigField("boolean", "PARISH", (!project.hasProperty("staff")).toString())
     }
 
     buildTypes {
@@ -33,6 +35,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {

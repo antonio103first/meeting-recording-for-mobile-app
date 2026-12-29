@@ -1,5 +1,6 @@
 package com.krunventures.meetingrecorder.data
 
+import com.krunventures.meetingrecorder.service.FocusPerson
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
@@ -12,6 +13,64 @@ import java.io.File
 class ConfigManager(private val context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("meeting_config", Context.MODE_PRIVATE)
+
+    init {
+        applySeedIfPresent()
+        syncFocusPerson()
+    }
+
+    /**
+     * 공유용 APK 초기 시드 — assets/seed_config.json 이 번들돼 있으면 비어 있는 API 키만 채운다.
+     * 이미 입력된 값은 절대 덮어쓰지 않으며, 최초 1회만 적용한다(사용자가 키를 지워도 되살아나지 않음).
+     * 시드 파일은 .gitignore 처리.
+     */
+    private fun applySeedIfPresent() {
+        if (prefs.getBoolean("seed_applied", false)) return
+        try {
+            val text = context.assets.open("seed_config.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val seed = org.json.JSONObject(text)
+            val editor = prefs.edit()
+            for (key in listOf("gemini_api_key", "claude_api_key", "clova_invoke_url", "clova_secret_key")) {
+                val v = seed.optString(key, "")
+                if (v.isNotBlank() && prefs.getString(key, "").isNullOrBlank()) {
+                    editor.putString(key, v)
+                }
+            }
+            editor.putBoolean("seed_applied", true)
+            editor.apply()
+        } catch (e: java.io.FileNotFoundException) {
+            // 시드 없는 일반 빌드 — 정상
+        } catch (e: Exception) {
+            Log.e("ConfigManager", "시드 적용 실패: ${e.message}")
+        }
+    }
+
+    // === 요약 중심 인물 ===
+    var focusPersonEnabled: Boolean
+        get() = prefs.getBoolean("focus_person_enabled", true)
+        set(v) { prefs.edit().putBoolean("focus_person_enabled", v).apply(); syncFocusPerson() }
+
+    var focusPersonName: String
+        get() = prefs.getString("focus_person", FocusPerson.DEFAULT_NAME) ?: FocusPerson.DEFAULT_NAME
+        set(v) { prefs.edit().putString("focus_person", v).apply(); syncFocusPerson() }
+
+    var parishRoster: String
+        get() = prefs.getString("parish_roster", "") ?: ""
+        set(v) { prefs.edit().putString("parish_roster", v).apply(); syncFocusPerson() }
+
+    private fun syncFocusPerson() {
+        FocusPerson.parishRoster = parishRoster
+        FocusPerson.name = if (focusPersonEnabled) focusPersonName.trim() else ""
+    }
+
+    // === 저장 파일 형식 ("txt" | "md") ===
+    var sttExt: String
+        get() = prefs.getString("stt_ext", "txt") ?: "txt"
+        set(v) = prefs.edit().putString("stt_ext", v).apply()
+
+    var summaryExt: String
+        get() = prefs.getString("summary_ext", "md") ?: "md"
+        set(v) = prefs.edit().putString("summary_ext", v).apply()
 
     // === API Keys ===
     var geminiApiKey: String

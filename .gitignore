@@ -35,3 +35,6 @@ Thumbs.db
 # releases ���� APK ���
 !releases/*.apk
 .kotlin/
+
+# 공유용 APK 초기 시드 (API 키 포함 — 커밋 금지)
+app/src/main/assets/seed_config.json

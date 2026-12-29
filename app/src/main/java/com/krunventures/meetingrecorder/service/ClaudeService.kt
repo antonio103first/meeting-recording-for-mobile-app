@@ -77,6 +77,7 @@ class ClaudeService {
             "lecture_md" -> GeminiService.SUMMARY_LECTURE_MD
             "conference" -> GeminiService.SUMMARY_CONFERENCE
             "org" -> GeminiService.SUMMARY_ORG
+            "homily" -> GeminiService.SUMMARY_HOMILY
             "voice_memo" -> GeminiService.SUMMARY_VOICE_MEMO
             "raw" -> "{text}" // ★ v3.13: AI 창구 — 프롬프트 그대로
             else -> GeminiService.SUMMARY_SPEAKER
@@ -87,12 +88,14 @@ class ClaudeService {
             val dt = SimpleDateFormat("yyyy년 MM월 dd일 HH:mm", Locale.KOREAN).format(Date())
             // ★ v3.7: {today} — 음성 메모 날짜 해석용 기준 날짜(요일 포함)
             val today = SimpleDateFormat("yyyy-MM-dd (EEEE)", Locale.KOREAN).format(Date())
-            var prompt = template.replace("{text}", sttText.take(500000))
+            val (focused, focusSuffix) = FocusPerson.apply(template, summaryMode)
+            var prompt = focused.replace("{text}", sttText.take(500000))
                 .replace("{dt}", dt)
                 .replace("{today}", today)
             if (customInstruction.isNotBlank()) {
                 prompt += "\n\n[추가 지시사항]\n${customInstruction.trim()}"
             }
+            prompt += focusSuffix
             onProgress?.invoke(30)
 
             val body = JsonObject().apply {
@@ -128,7 +131,7 @@ class ClaudeService {
                 ?: return ServiceResult(false, "요약 응답이 비어 있습니다.")
 
             onProgress?.invoke(100)
-            ServiceResult(true, text.trim())
+            ServiceResult(true, ParishSections.sort(text.trim()))
         } catch (e: Exception) {
             ServiceResult(false, "Claude 오류: ${e.message?.take(300)}")
         }

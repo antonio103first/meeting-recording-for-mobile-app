@@ -847,12 +847,12 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 val tempSttFileName = "STT_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())}"
                 try {
                     val sttDir = config.sttSaveDir
-                    val tempSttFile = fileManager.saveSttText(sttText, sttDir, tempSttFileName)
+                    val tempSttFile = fileManager.saveSttText(sttText, sttDir, tempSttFileName, config.sttExt)
                     Log.d(TAG, "STT immediate save: ${tempSttFile.getOrNull()?.absolutePath}")
                     // SAF에도 즉시 저장
                     val sttSafUriImmediate = config.getSafUriForStt()
                     if (sttSafUriImmediate.isNotBlank()) {
-                        config.writeTextToSafDir(sttText, sttSafUriImmediate, "${tempSttFileName}.txt")
+                        config.writeTextToSafDir(sttText, sttSafUriImmediate, "${tempSttFileName}.${config.sttExt}")
                         Log.d(TAG, "STT immediate SAF save done")
                     }
                     updateUiState { it.copy(saveStatus = "✅ STT 저장 완료 — AI 요약 진행 중...") }
@@ -883,12 +883,12 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 val tempSummaryFileName = "요약_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())}"
                 try {
                     val summaryDir = config.summarySaveDir
-                    val tempSummaryFile = fileManager.saveSummaryText(summaryText, summaryDir, tempSummaryFileName)
+                    val tempSummaryFile = fileManager.saveSummaryText(summaryText, summaryDir, tempSummaryFileName, config.summaryExt)
                     Log.d(TAG, "Summary immediate save: ${tempSummaryFile.getOrNull()?.absolutePath}")
                     // SAF에도 즉시 저장
                     val summarySafUriImmediate = config.getSafUriForSummary()
                     if (summarySafUriImmediate.isNotBlank()) {
-                        config.writeTextToSafDir(summaryText, summarySafUriImmediate, "${tempSummaryFileName}.txt")
+                        config.writeTextToSafDir(summaryText, summarySafUriImmediate, "${tempSummaryFileName}.${config.summaryExt}")
                         Log.d(TAG, "Summary immediate SAF save done")
                     }
                     // Obsidian에도 즉시 저장 (★ v3.4.2: 08_회의록 / ★ v3.11: 통화는 00_Inbox)
@@ -999,7 +999,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 val sttDir = config.sttSaveDir
                 Log.d(TAG, "STT save dir: ${sttDir.absolutePath} (exists=${sttDir.exists()}, writable=${sttDir.canWrite()})")
                 val sttFile = try {
-                    fileManager.saveSttText(sttText, sttDir, fileName)
+                    fileManager.saveSttText(sttText, sttDir, fileName, config.sttExt)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to save STT file to ${sttDir.absolutePath}", e)
                     Result.failure(e)
@@ -1009,7 +1009,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 // 2) SAF 폴더에 직접 저장 (설정된 경우)
                 var sttSafSaved = false
                 if (sttSafUri.isNotBlank()) {
-                    val safResult = config.writeTextToSafDir(sttText, sttSafUri, "${fileName}.txt")
+                    val safResult = config.writeTextToSafDir(sttText, sttSafUri, "${fileName}.${config.sttExt}")
                     sttSafSaved = safResult != null
                     Log.d(TAG, "STT SAF direct save: $sttSafSaved (uri=$safResult)")
                 }
@@ -1019,7 +1019,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 val summaryDir = config.summarySaveDir
                 Log.d(TAG, "Summary save dir: ${summaryDir.absolutePath} (exists=${summaryDir.exists()}, writable=${summaryDir.canWrite()})")
                 val summaryFile = try {
-                    fileManager.saveSummaryText(summaryText, summaryDir, fileName)
+                    fileManager.saveSummaryText(summaryText, summaryDir, fileName, config.summaryExt)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to save summary file to ${summaryDir.absolutePath}", e)
                     Result.failure(e)
@@ -1029,7 +1029,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 // 2) SAF 폴더에 직접 저장 (설정된 경우)
                 var summarySafSaved = false
                 if (summarySafUri.isNotBlank()) {
-                    val safResult = config.writeTextToSafDir(summaryText, summarySafUri, "${fileName}.txt")
+                    val safResult = config.writeTextToSafDir(summaryText, summarySafUri, "${fileName}.${config.summaryExt}")
                     summarySafSaved = safResult != null
                     Log.d(TAG, "Summary SAF direct save: $summarySafSaved (uri=$safResult)")
                 }
@@ -1584,7 +1584,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
      * V2.0: 재요약 실행 — STT 텍스트를 다른 요약방식으로 다시 요약
      * startPipeline()과 달리 STT 단계를 건너뛰고 요약만 실행
      */
-    fun startResummarize(summaryMode: String) {
+    fun startResummarize(summaryMode: String, extraRequest: String = "") {
         val sttText = _uiState.value.selectedSttText
         if (sttText.isBlank()) {
             _uiState.value = _uiState.value.copy(error = "STT 텍스트가 비어 있습니다.")
@@ -1630,6 +1630,8 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                     "flow" -> "네트워킹"
                     "lecture_md" -> "강의요약"
                     "conference" -> "컨퍼런스"
+                    "org" -> "단체회의"
+                    "homily" -> "강론"
                     else -> "주간회의"
                 }
                 updateUiState { it.copy(
@@ -1658,9 +1660,9 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                             kotlinx.coroutines.delay(if (attempt == 2) 3000L else 8000L)
                         }
                         result = when (aiEngine) {
-                            "claude" -> claudeService.summarize(sttText, config.claudeApiKey, summaryMode, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
-                            "chatgpt" -> chatGptService.summarize(sttText, config.chatGptApiKey, summaryMode, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
-                            else -> geminiService.summarize(sttText, config.geminiApiKey, summaryMode, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
+                            "claude" -> claudeService.summarize(sttText, config.claudeApiKey, summaryMode, customInstruction = extraRequest, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
+                            "chatgpt" -> chatGptService.summarize(sttText, config.chatGptApiKey, summaryMode, customInstruction = extraRequest, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
+                            else -> geminiService.summarize(sttText, config.geminiApiKey, summaryMode, customInstruction = extraRequest, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
                         }
                         if (result.first) break
                         if (!isNetworkError(result.second)) break  // 비네트워크 오류는 재시도 무의미
@@ -1706,12 +1708,12 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 val tempSummaryFileName = "재요약_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())}"
                 try {
                     val summaryDir = config.summarySaveDir
-                    val tempSummaryFile = fileManager.saveSummaryText(summaryText, summaryDir, tempSummaryFileName)
+                    val tempSummaryFile = fileManager.saveSummaryText(summaryText, summaryDir, tempSummaryFileName, config.summaryExt)
                     Log.d(TAG, "Resummarize immediate save: ${tempSummaryFile.getOrNull()?.absolutePath}")
                     // SAF에도 즉시 저장
                     val summarySafUriImmediate = config.getSafUriForSummary()
                     if (summarySafUriImmediate.isNotBlank()) {
-                        config.writeTextToSafDir(summaryText, summarySafUriImmediate, "${tempSummaryFileName}.txt")
+                        config.writeTextToSafDir(summaryText, summarySafUriImmediate, "${tempSummaryFileName}.${config.summaryExt}")
                         Log.d(TAG, "Resummarize immediate SAF save done")
                     }
                     // Obsidian에도 즉시 저장 (★ v3.4.2: 08_회의록 서브폴더)
@@ -1788,6 +1790,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
             "lecture_md" to listOf("강의요약"),
             "conference" to listOf("컨퍼런스"),
             "org" to listOf("단체회의"),
+            "homily" to listOf("강론"),
             "speaker" to listOf("주간회의")
         )
         // 긴 라벨부터 비교('회의록업무'가 '회의록'보다 먼저 잡히도록)
@@ -1911,8 +1914,8 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 val sttName = "${base}_정밀STT"
                 val sumName = "${base}_정밀요약"
 
-                val sttFile = fileManager.saveSttText(corrected, config.sttSaveDir, sttName)
-                val sumFile = fileManager.saveSummaryText(summaryText, config.summarySaveDir, sumName)
+                val sttFile = fileManager.saveSttText(corrected, config.sttSaveDir, sttName, config.sttExt)
+                val sumFile = fileManager.saveSummaryText(summaryText, config.summarySaveDir, sumName, config.summaryExt)
                 if (sttFile.isFailure || sumFile.isFailure) {
                     throw GeminiService.PreciseStepException("로컬 저장 실패: " +
                         listOfNotNull(sttFile.exceptionOrNull()?.message, sumFile.exceptionOrNull()?.message).joinToString(" / "))
@@ -1921,11 +1924,11 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 val results = mutableListOf("✅로컬")
                 val sttSafUri = config.getSafUriForStt()
                 if (sttSafUri.isNotBlank()) {
-                    results.add(if (config.writeTextToSafDir(corrected, sttSafUri, "$sttName.txt") != null) "✅STT폴더" else "❌STT폴더(권한 만료?)")
+                    results.add(if (config.writeTextToSafDir(corrected, sttSafUri, "$sttName.${config.sttExt}") != null) "✅STT폴더" else "❌STT폴더(권한 만료?)")
                 }
                 val sumSafUri = config.getSafUriForSummary()
                 if (sumSafUri.isNotBlank()) {
-                    results.add(if (config.writeTextToSafDir(summaryText, sumSafUri, "$sumName.txt") != null) "✅회의록폴더" else "❌회의록폴더(권한 만료?)")
+                    results.add(if (config.writeTextToSafDir(summaryText, sumSafUri, "$sumName.${config.summaryExt}") != null) "✅회의록폴더" else "❌회의록폴더(권한 만료?)")
                 }
                 val obsidianUri = config.obsidianVaultDir
                 if (obsidianUri.isNotBlank()) {
@@ -2154,11 +2157,11 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
             // STT → 음성메모_YYYYMMDD_HHmmss.txt
             var sttSavedPath = ""
             try {
-                val sttResult2 = fileManager.saveSttText(sttText, config.sttSaveDir, baseName)
+                val sttResult2 = fileManager.saveSttText(sttText, config.sttSaveDir, baseName, config.sttExt)
                 sttSavedPath = sttResult2.getOrNull()?.absolutePath ?: ""
                 val sttSafUri = config.getSafUriForStt()
                 if (sttSafUri.isNotBlank()) {
-                    config.writeTextToSafDir(sttText, sttSafUri, "${baseName}.txt")
+                    config.writeTextToSafDir(sttText, sttSafUri, "${baseName}.${config.sttExt}")
                 }
                 Log.d(TAG, "VoiceMemo STT saved: $sttSavedPath")
             } catch (e: Exception) {
@@ -2308,7 +2311,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
 
             val status = buildString {
                 append("✅ 음성메모 저장 완료")
-                append("\n📝 ${baseName}.txt / 📋 ${baseName}.md")
+                append("\n📝 ${baseName}.${config.sttExt} / 📋 ${baseName}.md")
                 if (obsidianSaved != null) {
                     append(if (savedToDailyNote) "\n📓 데일리 노트 Action Items 주입 완료"
                            else "\n📓 Obsidian voice_memos 저장 완료")

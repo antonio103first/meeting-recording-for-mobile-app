@@ -174,6 +174,7 @@ class ChatGptService {
             "lecture_md" -> GeminiService.SUMMARY_LECTURE_MD
             "conference" -> GeminiService.SUMMARY_CONFERENCE
             "org" -> GeminiService.SUMMARY_ORG
+            "homily" -> GeminiService.SUMMARY_HOMILY
             "raw" -> "{text}" // ★ v3.13: AI 창구 — 프롬프트 그대로
             else -> GeminiService.SUMMARY_SPEAKER
         }
@@ -181,10 +182,12 @@ class ChatGptService {
         return try {
             onProgress?.invoke(10)
             val dt = SimpleDateFormat("yyyy년 MM월 dd일 HH:mm", Locale.KOREAN).format(Date())
-            var prompt = template.replace("{text}", sttText.take(500000)).replace("{dt}", dt)
+            val (focused, focusSuffix) = FocusPerson.apply(template, summaryMode)
+            var prompt = focused.replace("{text}", sttText.take(500000)).replace("{dt}", dt)
             if (customInstruction.isNotBlank()) {
                 prompt += "\n\n[추가 지시사항]\n${customInstruction.trim()}"
             }
+            prompt += focusSuffix
             onProgress?.invoke(30)
 
             val body = JsonObject().apply {
@@ -222,7 +225,7 @@ class ChatGptService {
 
             onProgress?.invoke(100)
             Log.d(TAG, "GPT-4o summary completed — ${text.length} chars")
-            ServiceResult(true, text.trim())
+            ServiceResult(true, ParishSections.sort(text.trim()))
         } catch (e: Exception) {
             Log.e(TAG, "GPT-4o summary failed", e)
             ServiceResult(false, "GPT-4o 오류: ${e.message?.take(300)}")

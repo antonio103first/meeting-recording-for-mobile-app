@@ -237,6 +237,70 @@ private fun EngineSettingsTab(
         }
     }
 
+    // 요약 중심 인물
+    Card(colors = CardDefaults.cardColors(containerColor = CardBg), elevation = CardDefaults.cardElevation(2.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Text("요약 중심 인물", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextDark)
+            Divider(modifier = Modifier.padding(vertical = 8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("이 사람 중심으로 회의록 요약", fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Switch(checked = state.focusPersonEnabled, onCheckedChange = { viewModel.setFocusPersonEnabled(it) })
+            }
+            if (state.focusPersonEnabled) {
+                OutlinedTextField(
+                    value = state.focusPersonName,
+                    onValueChange = { viewModel.setFocusPersonName(it) },
+                    label = { Text("이름·직책") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+            }
+            Text("예) 홍길동 팀장 · 비워 두면 중심 인물 없이 요약합니다. 강론, 강의, 컨퍼런스 등 일부 양식에는 적용하지 않습니다.",
+                fontSize = 11.sp, color = TextLight)
+        }
+    }
+
+    if (com.krunventures.meetingrecorder.BuildConfig.PARISH) {
+        // 본당 조직도
+        Card(colors = CardDefaults.cardColors(containerColor = CardBg), elevation = CardDefaults.cardElevation(2.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                Text("본당 조직도 (인명 참고)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextDark)
+                Divider(modifier = Modifier.padding(vertical = 8.dp))
+                OutlinedTextField(
+                    value = state.parishRoster,
+                    onValueChange = { viewModel.setParishRoster(it) },
+                    label = { Text("직책 이름 세례명") },
+                    minLines = 3,
+                    maxLines = 10,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("이 휴대폰에만 저장되며 본당·단체회의 양식에만 씁니다.", fontSize = 11.sp, color = TextLight)
+            }
+        }
+    }
+
+    // 저장 파일 형식
+    Card(colors = CardDefaults.cardColors(containerColor = CardBg), elevation = CardDefaults.cardElevation(2.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Text("저장 파일 형식", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextDark)
+            Divider(modifier = Modifier.padding(vertical = 8.dp))
+            listOf(
+                Triple("STT 변환본", state.sttExt, viewModel::setSttExt),
+                Triple("회의록(요약)", state.summaryExt, viewModel::setSummaryExt)
+            ).forEach { (label, selected, onPick) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, fontSize = 13.sp, modifier = Modifier.width(100.dp))
+                    listOf("txt", "md").forEach { ext ->
+                        RadioButton(selected = selected == ext, onClick = { onPick(ext) })
+                        Text(".$ext", fontSize = 13.sp)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                }
+            }
+            Text("Obsidian 노트는 항상 .md 로 저장합니다.", fontSize = 11.sp, color = TextLight)
+        }
+    }
+
     // v4.0.1: 요약 방식 선택은 설정 탭에서 제거 — 녹음/변환 화면의 파일 선택 버튼 옆에서 매 변환 시 지정
 
     // Number of Speakers — 자동/수동 선택

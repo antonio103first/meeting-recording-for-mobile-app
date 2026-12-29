@@ -741,7 +741,7 @@ class MeetingListViewModel(app: Application) : AndroidViewModel(app) {
                 // 오디오 없이 STT/요약 파일만 있는 경우도 등록
                 config.sttSaveDir.takeIf { it.exists() }
                     ?.listFiles()
-                    ?.filter { it.isFile && it.extension.lowercase() == "txt" }
+                    ?.filter { it.isFile && it.extension.lowercase() in setOf("txt", "md") }
                     ?.forEach { sttFile ->
                         val base = sttFile.nameWithoutExtension
                         if (dao.getByFileName(base) == null && dao.getByFileName("${base}.txt") == null) {

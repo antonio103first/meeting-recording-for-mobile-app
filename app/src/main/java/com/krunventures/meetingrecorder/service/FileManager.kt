@@ -17,6 +17,7 @@ class FileManager {
         "flow" -> "네트워킹"
         "lecture_md" -> "강의요약"
         "conference" -> "컨퍼런스"
+        "homily" -> "강론"
         "org" -> "단체회의"
         else -> "주간회의"
     }
@@ -79,10 +80,10 @@ class FileManager {
         return "${title}_${date}_${modeLabel}"
     }
 
-    fun saveSttText(text: String, saveDir: File, fileName: String): Result<File> {
+    fun saveSttText(text: String, saveDir: File, fileName: String, ext: String): Result<File> {
         return try {
             saveDir.mkdirs()
-            val file = File(saveDir, "${fileName}.txt")
+            val file = File(saveDir, "${fileName}.$ext")
             file.writeText(text, Charsets.UTF_8)
             Result.success(file)
         } catch (e: Exception) {
@@ -90,10 +91,10 @@ class FileManager {
         }
     }
 
-    fun saveSummaryText(text: String, saveDir: File, fileName: String): Result<File> {
+    fun saveSummaryText(text: String, saveDir: File, fileName: String, ext: String): Result<File> {
         return try {
             saveDir.mkdirs()
-            val file = File(saveDir, "${fileName}.txt")
+            val file = File(saveDir, "${fileName}.$ext")
             file.writeText(text, Charsets.UTF_8)
             Result.success(file)
         } catch (e: Exception) {
@@ -105,7 +106,7 @@ class FileManager {
      * 회의록요약 + STT변환을 하나의 통합 파일로 저장
      * 배치 순서: 1) 회의록 요약  2) STT 변환 원문
      */
-    fun saveCombinedSummary(summaryText: String, sttText: String, saveDir: File, fileName: String): Result<File> {
+    fun saveCombinedSummary(summaryText: String, sttText: String, saveDir: File, fileName: String, ext: String): Result<File> {
         return try {
             saveDir.mkdirs()
             val combined = buildString {
@@ -119,7 +120,7 @@ class FileManager {
                 appendLine()
                 appendLine(sttText.trim())
             }
-            val file = File(saveDir, "${fileName}.txt")
+            val file = File(saveDir, "${fileName}.$ext")
             file.writeText(combined, Charsets.UTF_8)
             Result.success(file)
         } catch (e: Exception) {
@@ -131,7 +132,7 @@ class FileManager {
      * V2.0: 재요약 결과를 별도 파일로 저장
      * 기존 STT 텍스트 없이 요약 결과만 저장
      */
-    fun saveResummarizedSummary(summaryText: String, saveDir: File, fileName: String): Result<File> {
+    fun saveResummarizedSummary(summaryText: String, saveDir: File, fileName: String, ext: String): Result<File> {
         return try {
             saveDir.mkdirs()
             val content = buildString {
@@ -142,7 +143,7 @@ class FileManager {
                 appendLine("---")
                 appendLine("회의녹음요약 앱 재요약 자동 생성")
             }
-            val file = File(saveDir, "${fileName}.txt")
+            val file = File(saveDir, "${fileName}.$ext")
             file.writeText(content, Charsets.UTF_8)
             Result.success(file)
         } catch (e: Exception) {

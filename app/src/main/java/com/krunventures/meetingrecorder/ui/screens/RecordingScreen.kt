@@ -211,12 +211,15 @@ fun RecordingScreen(viewModel: RecordingViewModel) {
         )
     }
 
+    // 재요약 추가 요청사항 (이번 화면에서만 유지)
+    var resumRequest by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+
     // 요약방식 선택 BottomSheet (재요약)
     if (state.showResummarizeSheet) {
         SummaryModeBottomSheet(
             currentMode = "speaker",
             onDismiss = { viewModel.dismissResummarizeSheet() },
-            onSelect = { mode -> viewModel.startResummarize(mode) }
+            onSelect = { mode -> viewModel.startResummarize(mode, resumRequest) }
         )
     }
 
@@ -1168,6 +1171,18 @@ fun RecordingScreen(viewModel: RecordingViewModel) {
 
                     Spacer(Modifier.height(8.dp))
 
+                    OutlinedTextField(
+                        value = resumRequest,
+                        onValueChange = { resumRequest = it },
+                        label = { Text("추가 요청사항 (선택)") },
+                        placeholder = { Text("예: 결정사항과 담당자를 목록으로 정리해줘") },
+                        minLines = 2,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+
                     // 재요약 진행률
                     if (state.resummarizeProgress > 0) {
                         LinearProgressIndicator(
@@ -1777,6 +1792,7 @@ internal fun summaryModeShortLabel(mode: String): String = when (mode) {
     "speaker" -> "주간회의"
     "conference" -> "컨퍼런스"
     "org" -> "단체회의"
+    "homily" -> "강론"
     else -> mode
 }
 
@@ -1837,8 +1853,10 @@ internal fun SummaryModeBottomSheet(
                 Triple("conference", "컨퍼런스 / 간담회",
                     "다수 발표자 행사·세미나·라운드테이블\n발표자별 핵심 메시지·인용, 질의응답은 서술로 통합"),
                 Triple("org", "본당/단체 회의 (비영리)",
-                    "본당 상임위·단체·학교 등 부서/분과 회의\n안건 중심·직책 추정 금지·천주교 용어 보정·[케이런] 없음")
-            )
+                    "본당 상임위·단체·학교 등 부서/분과 회의\n참석자(재정·여성소공·평단협·제분과·청소년·총회장·신부·총무) 중심 정리"),
+                Triple("homily", "성당 강론",
+                    "미사 강론 — 말씀 풀이·예화·생활 실천\n녹취에 없는 성경 구절은 덧붙이지 않음")
+            ).filter { com.krunventures.meetingrecorder.BuildConfig.PARISH || it.first != "org" }
 
             // ★ v3.7.6: 옵션 목록만 스크롤(weight) → 하단 버튼 영역을 밀어내지 않음
             Column(

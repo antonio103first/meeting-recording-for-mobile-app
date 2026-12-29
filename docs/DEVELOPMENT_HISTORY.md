@@ -257,3 +257,10 @@ MEETING 모드는 preliminary DB insert가 없어 목록에 미표시 → 수동
 ---
 
 *본 문서는 2026-03-22 기준으로 작성되었습니다.*
+
+## v3.14.8 (versionCode 61, 2026-12-29)
+
+- 본당/단체회의를 상임위(조직도 7개 위원회 순 정렬)·단체회의 판단 방식으로 개편, 성당 강론 양식(`homily`) 신설, STT 재요약 추가 요청, 요약 중심 인물 설정(기본 공란), 본당 조직도 설정(인명은 기기에만 저장), STT·회의록 txt/md 선택 (PC v4.1.9와 동일 프롬프트)
+- 직원 공유용은 `./gradlew assembleDebug -Pstaff` 로 빌드해 본당·단체회의를 제외 (`BuildConfig.PARISH`)
+- 공유용 APK 초기 시드(`assets/seed_config.json`, git 제외) 지원
+- 미검증: 실기기 설치·실행
