@@ -40,11 +40,7 @@ data class SettingsUiState(
     val userSelectedSttDir: String = "",
     val userSelectedSummaryDir: String = "",
     val obsidianVaultDir: String = "",
-    val focusPersonEnabled: Boolean = true,
-    val focusPersonName: String = "",
     val parishRoster: String = "",
-    val sttExt: String = "txt",
-    val summaryExt: String = "md",
     // ★ v3.11: 통화녹음 폴더 (Recordings/TPhoneCallRecords)
     val callRecordDirUri: String = "",
     val callRecordDisplayPath: String = "",
@@ -110,11 +106,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         driveSignedIn = driveService.isSignedIn(),
         driveEmail = driveService.getAccountEmail(),
         driveAutoUpload = config.driveAutoUpload,
-        focusPersonEnabled = config.focusPersonEnabled,
-        focusPersonName = config.focusPersonName,
         parishRoster = config.parishRoster,
-        sttExt = config.sttExt,
-        summaryExt = config.summaryExt,
     ))
     val uiState: StateFlow<SettingsUiState> = _uiState
 
@@ -141,25 +133,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         config.clovaSecretKey = _uiState.value.clovaSecretKey
     }
 
-    fun setFocusPersonEnabled(enabled: Boolean) {
-        config.focusPersonEnabled = enabled
-        _uiState.value = _uiState.value.copy(focusPersonEnabled = enabled)
-    }
-    fun setFocusPersonName(name: String) {
-        config.focusPersonName = name
-        _uiState.value = _uiState.value.copy(focusPersonName = name)
-    }
     fun setParishRoster(text: String) {
         config.parishRoster = text
         _uiState.value = _uiState.value.copy(parishRoster = text)
-    }
-    fun setSttExt(ext: String) {
-        config.sttExt = ext
-        _uiState.value = _uiState.value.copy(sttExt = ext)
-    }
-    fun setSummaryExt(ext: String) {
-        config.summaryExt = ext
-        _uiState.value = _uiState.value.copy(summaryExt = ext)
     }
 
     fun setSttEngine(engine: String) {

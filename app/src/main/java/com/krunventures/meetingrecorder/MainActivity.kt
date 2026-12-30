@@ -84,6 +84,8 @@ fun MeetingRecorderApp() {
         onDispose { view.keepScreenOn = false }
     }
 
+    com.krunventures.meetingrecorder.ui.components.UpdateOnLaunch()
+
     Scaffold(
         topBar = {
             Surface(color = SidebarBg, shadowElevation = 4.dp) {

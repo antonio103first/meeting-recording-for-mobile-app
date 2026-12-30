@@ -80,7 +80,7 @@ object NotificationHelper {
             context = context,
             notificationId = NOTIFICATION_ID_SUMMARY_DONE,
             title = "회의록 요약 완료",
-            text = "\"$fileName\" AI 요약이 완료되었습니다. 파일이름을 입력해주세요.",
+            text = "\"$fileName\" AI 요약이 완료되었습니다.",
             subText = "요약 완료"
         )
     }

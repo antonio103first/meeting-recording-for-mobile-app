@@ -1,5 +1,6 @@
 package com.krunventures.meetingrecorder.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -167,7 +168,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, listVm: MeetingListViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (selectedTab) {
-                0 -> EngineSettingsTab(viewModel, state)
+                0 -> {
+                    EngineSettingsTab(viewModel, state)
+                    com.krunventures.meetingrecorder.ui.components.UpdateCheckRow()
+                }
                 1 -> ApiKeysTab(viewModel, state)
                 2 -> StorageDriveTab(viewModel, state, safBasePickerLauncher, safAudioPickerLauncher, safSttPickerLauncher, safSummaryPickerLauncher, obsidianPickerLauncher, callRecordPickerLauncher, signInLauncher, onExportDb = { exportDbLauncher.launch("meeting_backup_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.getDefault()).format(java.util.Date())}.json") }, onImportDb = { importDbLauncher.launch("application/json") }, onScanLocalFiles = { listVm.scanLocalFiles() }, dbStatus = listState.statusMessage)
             }
@@ -237,34 +241,15 @@ private fun EngineSettingsTab(
         }
     }
 
-    // 요약 중심 인물
-    Card(colors = CardDefaults.cardColors(containerColor = CardBg), elevation = CardDefaults.cardElevation(2.dp)) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("요약 중심 인물", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextDark)
-            Divider(modifier = Modifier.padding(vertical = 8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text("이 사람 중심으로 회의록 요약", fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Switch(checked = state.focusPersonEnabled, onCheckedChange = { viewModel.setFocusPersonEnabled(it) })
-            }
-            if (state.focusPersonEnabled) {
-                OutlinedTextField(
-                    value = state.focusPersonName,
-                    onValueChange = { viewModel.setFocusPersonName(it) },
-                    label = { Text("이름·직책") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-            }
-            Text("예) 홍길동 팀장 · 비워 두면 중심 인물 없이 요약합니다. 강론, 강의, 컨퍼런스 등 일부 양식에는 적용하지 않습니다.",
-                fontSize = 11.sp, color = TextLight)
-        }
-    }
-
     if (com.krunventures.meetingrecorder.BuildConfig.PARISH) {
-        // 본당 조직도
+        // 본당 조직도 — 기본은 접음
+        var rosterOpen by rememberSaveable { mutableStateOf(false) }
         Card(colors = CardDefaults.cardColors(containerColor = CardBg), elevation = CardDefaults.cardElevation(2.dp)) {
             Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("본당 조직도 (인명 참고)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextDark)
+                Text("${if (rosterOpen) "▼" else "▶"} 본당 조직도 (인명 참고)",
+                    fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextDark,
+                    modifier = Modifier.fillMaxWidth().clickable { rosterOpen = !rosterOpen })
+                if (rosterOpen) {
                 Divider(modifier = Modifier.padding(vertical = 8.dp))
                 OutlinedTextField(
                     value = state.parishRoster,
@@ -275,29 +260,8 @@ private fun EngineSettingsTab(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("이 휴대폰에만 저장되며 본당·단체회의 양식에만 씁니다.", fontSize = 11.sp, color = TextLight)
-            }
-        }
-    }
-
-    // 저장 파일 형식
-    Card(colors = CardDefaults.cardColors(containerColor = CardBg), elevation = CardDefaults.cardElevation(2.dp)) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("저장 파일 형식", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextDark)
-            Divider(modifier = Modifier.padding(vertical = 8.dp))
-            listOf(
-                Triple("STT 변환본", state.sttExt, viewModel::setSttExt),
-                Triple("회의록(요약)", state.summaryExt, viewModel::setSummaryExt)
-            ).forEach { (label, selected, onPick) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, fontSize = 13.sp, modifier = Modifier.width(100.dp))
-                    listOf("txt", "md").forEach { ext ->
-                        RadioButton(selected = selected == ext, onClick = { onPick(ext) })
-                        Text(".$ext", fontSize = 13.sp)
-                        Spacer(Modifier.width(12.dp))
-                    }
                 }
             }
-            Text("Obsidian 노트는 항상 .md 로 저장합니다.", fontSize = 11.sp, color = TextLight)
         }
     }
 
@@ -669,24 +633,27 @@ private fun StorageDriveTab(
     }
 
     // Legacy Base Directory Picker (fallback)
-    Card(colors = CardDefaults.cardColors(containerColor = CardBg), elevation = CardDefaults.cardElevation(2.dp)) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("📁 기본 저장소 (레거시)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextDark)
-            Divider(modifier = Modifier.padding(vertical = 8.dp))
-            Text("위의 폴더 분리 설정을 사용할 것을 권장합니다.", fontSize = 12.sp, color = TextLight)
-            Spacer(Modifier.height(8.dp))
+    // 폴더 분리 설정과 중복 — 예전에 지정해 둔 경우에만 표시
+    if (state.userSelectedBaseDir.isNotEmpty()) {
+        Card(colors = CardDefaults.cardColors(containerColor = CardBg), elevation = CardDefaults.cardElevation(2.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                Text("📁 기본 저장소 (레거시)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextDark)
+                Divider(modifier = Modifier.padding(vertical = 8.dp))
+                Text("위의 폴더 분리 설정을 사용할 것을 권장합니다.", fontSize = 12.sp, color = TextLight)
+                Spacer(Modifier.height(8.dp))
 
-            Button(
-                onClick = { safBasePickerLauncher.launch(null) },
-                colors = ButtonDefaults.buttonColors(containerColor = Accent)
-            ) {
-                Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("기본 폴더 선택", fontSize = 13.sp)
-            }
+                Button(
+                    onClick = { safBasePickerLauncher.launch(null) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                ) {
+                    Icon(Icons.Filled.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("기본 폴더 선택", fontSize = 13.sp)
+                }
 
-            if (state.userSelectedBaseDir.isNotEmpty()) {
-                Text("✅ 커스텀 경로 설정됨", fontSize = 12.sp, color = Success, modifier = Modifier.padding(top = 8.dp))
+                if (state.userSelectedBaseDir.isNotEmpty()) {
+                    Text("✅ 커스텀 경로 설정됨", fontSize = 12.sp, color = Success, modifier = Modifier.padding(top = 8.dp))
+                }
             }
         }
     }

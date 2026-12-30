@@ -1,11 +1,12 @@
 package com.krunventures.meetingrecorder.service
 
 /**
- * 요약 중심 인물 (설정 화면) — PC gemini_service.apply_focus_person 대응.
+ * 요약 중심 인물 (녹음/변환 화면) — PC gemini_service.apply_focus_person 대응.
  * 값은 ConfigManager 가 채운다. 빈 문자열이면 중심 인물 없음(중립 표기).
  */
 object FocusPerson {
-    const val DEFAULT_NAME = ""   // 배포 기본값은 공란 — 각자 설정에서 입력
+    /** 입력하지 않으면 이 인물 중심으로 요약. 직원 배포본(-Pstaff)은 공란 */
+    val DEFAULT_NAME: String = if (com.krunventures.meetingrecorder.BuildConfig.PARISH) "김정현 대표" else ""
 
     @Volatile
     var name: String = DEFAULT_NAME
@@ -13,6 +14,15 @@ object FocusPerson {
     /** 본당 조직도(인명) — 기기에만 저장, 본당·단체회의 양식에만 덧붙임 */
     @Volatile
     var parishRoster: String = ""
+
+    /** 화면에 입력한 참석자 → 교정·요약에 덧붙일 블록 (비어 있으면 AI가 자동 판단) — PC attendee_block 과 동일 문구 */
+    fun attendeeBlock(attendees: String): String {
+        val names = attendees.trim()
+        if (names.isEmpty()) return ""
+        return "[참석자 — 사용자가 직접 입력]\n" + names + "\n" +
+            "※ 참석자 칸은 이 명단을 따른다. STT에서 이름이 다르게 나오면 이 표기로 바로잡는다. " +
+            "명단에 있다는 이유만으로 누가 어떤 발언을 했다고 추정하지 않는다."
+    }
 
     private val ROSTER_HEAD = """
 

@@ -60,8 +60,25 @@ class ConfigManager(private val context: Context) {
 
     private fun syncFocusPerson() {
         FocusPerson.parishRoster = parishRoster
-        FocusPerson.name = if (focusPersonEnabled) focusPersonName.trim() else ""
+        FocusPerson.name = if (focusPersonEnabled) focusPersonName.trim().ifEmpty { FocusPerson.DEFAULT_NAME } else ""
     }
+
+    // === 요약 커스텀 프롬프트 ===
+    var customPromptEnabled: Boolean
+        get() = prefs.getBoolean("custom_prompt_enabled", false)
+        set(v) = prefs.edit().putBoolean("custom_prompt_enabled", v).apply()
+
+    var customPromptText: String
+        get() = prefs.getString("custom_prompt_text", "") ?: ""
+        set(v) = prefs.edit().putString("custom_prompt_text", v).apply()
+
+    /** 저장해 둔 프롬프트 템플릿 (이름 → 내용) */
+    var promptTemplates: Map<String, String>
+        get() = runCatching {
+            val json = org.json.JSONObject(prefs.getString("custom_prompts", "{}") ?: "{}")
+            json.keys().asSequence().associateWith { json.getString(it) }
+        }.getOrDefault(emptyMap())
+        set(v) = prefs.edit().putString("custom_prompts", org.json.JSONObject(v).toString()).apply()
 
     // === 저장 파일 형식 ("txt" | "md") ===
     var sttExt: String

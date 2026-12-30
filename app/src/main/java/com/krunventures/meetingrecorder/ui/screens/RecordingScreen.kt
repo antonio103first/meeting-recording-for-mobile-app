@@ -1,5 +1,6 @@
 package com.krunventures.meetingrecorder.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.krunventures.meetingrecorder.data.ConfigManager
 import com.krunventures.meetingrecorder.service.CallRecording
 import com.krunventures.meetingrecorder.service.CallRecordingRepository
 import com.krunventures.meetingrecorder.service.CallState
@@ -52,6 +54,7 @@ import com.krunventures.meetingrecorder.ui.components.rememberAudioPlayerState
 import com.krunventures.meetingrecorder.ui.theme.*
 import com.krunventures.meetingrecorder.util.ShareUtil
 import com.krunventures.meetingrecorder.viewmodel.RecordingMode
+import com.krunventures.meetingrecorder.viewmodel.RecordingUiState
 import com.krunventures.meetingrecorder.viewmodel.RecordingViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -199,15 +202,6 @@ fun RecordingScreen(viewModel: RecordingViewModel) {
             dismissButton = if (canResume) {
                 { TextButton(onClick = { viewModel.clearError() }) { Text("닫기") } }
             } else null
-        )
-    }
-
-    // 파일이름 입력 다이얼로그
-    if (state.showFileNameDialog) {
-        FileNameInputDialog(
-            suggestedName = state.suggestedFileName,
-            onConfirm = { fileName -> viewModel.confirmFileName(fileName) },
-            onCancel = { viewModel.cancelFileName() }
         )
     }
 
@@ -789,6 +783,15 @@ fun RecordingScreen(viewModel: RecordingViewModel) {
                 }
             }
 
+            // === 요약 인물 · 저장 파일 (STT 변환 위) ===
+            if (!isVoiceMemo) MeetingMetaCard(
+                config = btMicConfig,
+                state = state,
+                summaryMode = sumModeA,
+                onTitleChange = viewModel::setFileTitle,
+                onAttendeesChange = viewModel::setAttendees
+            )
+
             // === Section 2: STT Result ===
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -963,6 +966,9 @@ fun RecordingScreen(viewModel: RecordingViewModel) {
                 }
             }
 
+            // === 요약 커스텀 프롬프트 (STT 변환 아래) ===
+            if (!isVoiceMemo) CustomPromptCard(btMicConfig)
+
             // === Section 3: Summary Result ===
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -1105,6 +1111,7 @@ fun RecordingScreen(viewModel: RecordingViewModel) {
 
             // === Section 5: 재요약 (STT 변환파일 기반) === (회의 녹음 모드 전용)
             if (!isVoiceMemo) {
+            var resumOpen by rememberSaveable { mutableStateOf(false) }   // 기본은 접음
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1112,8 +1119,11 @@ fun RecordingScreen(viewModel: RecordingViewModel) {
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
-                    Text("🔄 STT 변환파일로 재요약", fontWeight = FontWeight.Bold, fontSize = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface)
+                    Text("${if (resumOpen) "▼" else "▶"} 🔄 STT 변환파일로 재요약",
+                        fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth().clickable { resumOpen = !resumOpen })
+                    if (resumOpen) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp),
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
 
@@ -1212,6 +1222,7 @@ fun RecordingScreen(viewModel: RecordingViewModel) {
                         Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("▶ 재요약 실행", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
                     }
                 }
             }
@@ -1642,52 +1653,6 @@ private fun inlineMd(text: String): String {
         .replace(Regex("__(.+?)__"), "<strong>$1</strong>")
         .replace(Regex("\\*(.+?)\\*"), "<em>$1</em>")
         .replace(Regex("`(.+?)`"), "<code>$1</code>")
-}
-
-/**
- * 파일이름 입력 다이얼로그
- * 변환 완료 후 저장 직전에 표시되어 사용자가 파일이름을 확인/수정할 수 있게 함
- */
-@Composable
-private fun FileNameInputDialog(
-    suggestedName: String,
-    onConfirm: (String) -> Unit,
-    onCancel: () -> Unit
-) {
-    var fileName by remember { mutableStateOf(suggestedName) }
-
-    AlertDialog(
-        onDismissRequest = { /* 배경 터치로 닫히지 않도록 */ },
-        title = {
-            Text("회의록 파일 저장", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("파일이름을 입력하거나 수정해주세요.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
-                    value = fileName,
-                    onValueChange = { fileName = it },
-                    label = { Text("파일이름") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    suffix = { Text(".md", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(fileName.ifBlank { suggestedName }) },
-                colors = ButtonDefaults.buttonColors(containerColor = Accent)
-            ) {
-                Icon(Icons.Filled.Save, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("저장")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancel) { Text("취소") }
-        }
-    )
 }
 
 /**

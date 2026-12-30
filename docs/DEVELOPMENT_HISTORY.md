@@ -264,3 +264,9 @@ MEETING 모드는 preliminary DB insert가 없어 목록에 미표시 → 수동
 - 직원 공유용은 `./gradlew assembleDebug -Pstaff` 로 빌드해 본당·단체회의를 제외 (`BuildConfig.PARISH`)
 - 공유용 APK 초기 시드(`assets/seed_config.json`, git 제외) 지원
 - 미검증: 실기기 설치·실행
+
+---
+
+## v3.15.0 ~ v3.17.1 (2026-12-30)
+
+v3.17.1 (2026-12-30, PC v4.2.3 동시): **요약설정 카드·파일명 자동 저장·접기·PDF 출력/공유·자동 업데이트 (versionCode 66).** 자동 업데이트는 `util/AppUpdater.kt`+`ui/components/UpdatePrompt.kt`, 채널 ID는 `update_channels.properties`(git 제외), 배포는 `release_mobile.py --upload full|staff`(같거나 낮은 versionCode 거부, 업데이트 APK는 `-Pnoseed`). 직원 빌드(`-Pstaff`)는 중심 인물 기본 공란. **검증**: 에뮬레이터에서 업데이트 알림→다운로드→설치(versionCode 1→65, Play Protect 검사 창 있음), PDF 3쪽 렌더링. 본인용 3.17.0 휴대폰 설치. **미검증**: 실녹음 요약, 실기기 인쇄·카톡 공유.

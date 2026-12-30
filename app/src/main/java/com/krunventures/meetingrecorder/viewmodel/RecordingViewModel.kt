@@ -45,9 +45,9 @@ data class RecordingUiState(
     val saveStatus: String = "파이프라인을 실행하면 자동으로 저장됩니다.",
     val isProcessing: Boolean = false,
     val error: String? = null,
-    // 파일이름 입력 다이얼로그
-    val showFileNameDialog: Boolean = false,
-    val suggestedFileName: String = "",
+    // 변환 전에 입력하는 정보 — fileTitle 이 null 이면 기본 파일명 사용
+    val fileTitle: String? = null,
+    val attendees: String = "",
     // 통화 상태
     val callState: CallState = CallState.NONE,
     val callerNumber: String = "",
@@ -125,7 +125,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingSttText: String? = null
     private var pendingSummaryText: String? = null
     private var pendingAudioFile: File? = null
-    // 즉시 저장된 녹음파일 (confirmFileName에서 rename 시 사용)
+    // 즉시 저장된 녹음파일 (saveResults에서 rename 시 사용)
     private var savedRecordingFile: File? = null
     // 음성메모 — 녹음 정지 즉시 DB에 삽입된 레코드 ID (STT 완료 후 update에 사용)
     private var pendingVoiceMemoId: Long = -1L
@@ -133,7 +133,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
     //   resumableVoiceMemoStt 가 채워져 있으면 STT 재변환 없이 요약 단계부터 재개한다.
     private var resumableVoiceMemoAudio: File? = null
     private var resumableVoiceMemoStt: String? = null
-    // 회의녹음 — 녹음 정지 즉시 DB에 삽입된 레코드 ID (confirmFileName 후 update에 사용)
+    // 회의녹음 — 녹음 정지 즉시 DB에 삽입된 레코드 ID (saveResults 후 update에 사용)
     private var pendingMeetingId: Long = -1L
     // V2.0: 재요약 기능 — 로드된 STT 파일
     private var loadedSttFile: File? = null
@@ -141,11 +141,55 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
     // ★ v3.11: 통화녹음 원클릭 요약 컨텍스트.
     //   비어 있지 않으면 이번 파이프라인은 '통화 요약'이다 — 요약 양식은 phone 고정,
     //   Obsidian 저장은 00_Inbox, 파일명은 {인물}_YYYYMMDD_전화통화 가 기본값으로 들어간다.
-    //   confirmFileName/cancelFileName 이 끝나면 해제된다(다음 녹음에 새지 않도록).
+    //   saveResults 가 끝나면 해제된다(다음 녹음에 새지 않도록).
     private var pendingCallRecording: CallRecording? = null
     // v4.0.3: 통화 요약 양식 — 기본은 phone 이지만, 파일 선택 옆 요약방식 버튼으로 사용자가 바꿀 수 있음
     private var pendingCallSummaryMode: String = CALL_SUMMARY_MODE
     private val callRepo by lazy { CallRecordingRepository(getApplication()) }
+
+    // ── 변환 전 입력값 (파일 제목 · 참석자) ───────────────────
+
+    /** 저장을 마친 뒤 참석자를 손대지 않았으면, 다음 녹음·파일에서 비운다 */
+    private var metaUsed = false
+
+    fun setFileTitle(title: String) { _uiState.value = _uiState.value.copy(fileTitle = title) }
+
+    fun setAttendees(names: String) {
+        metaUsed = false
+        _uiState.value = _uiState.value.copy(attendees = names)
+    }
+
+    private fun onNewSource() {
+        if (metaUsed) {
+            metaUsed = false
+            _uiState.value = _uiState.value.copy(attendees = "")
+        }
+    }
+
+    /** 사용자가 미리 입력한 제목 (없으면 빈 문자열) */
+    private fun customTitle(): String =
+        _uiState.value.fileTitle.orEmpty().replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
+
+    /** 커스텀 프롬프트 + 참석자 → 요약 추가 지시 */
+    private fun extraInstruction(request: String = ""): String = listOf(
+        if (config.customPromptEnabled) config.customPromptText.trim() else "",
+        request.trim(),
+        FocusPerson.attendeeBlock(_uiState.value.attendees)
+    ).filter { it.isNotEmpty() }.joinToString("\n")
+
+    /** 묻지 않고 저장하므로, 같은 이름의 저장본(녹음·STT·회의록·Obsidian)이 있으면 _2, _3 … 을 붙인다 */
+    private fun uniqueName(name: String): String {
+        val localBases = listOf(config.audioSaveDir, config.sttSaveDir, config.summarySaveDir)
+            .flatMap { it.listFiles()?.map { f -> f.nameWithoutExtension } ?: emptyList() }
+            .toSet()
+        val vault = config.obsidianVaultDir
+        fun taken(n: String) = n in localBases ||
+            (vault.isNotBlank() && config.readTextFromSafSubDir(vault, activeObsidianSubdir(), "$n.md") != null)
+        var cand = name
+        var i = 1
+        while (taken(cand)) cand = "${name}_${++i}"
+        return cand
+    }
 
     private fun clearCallContext() {
         pendingCallRecording = null
@@ -309,6 +353,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
     // ── 녹음 제어 ────────────────────────────────────────────────
 
     fun startRecording() {
+        onNewSource()
         clearCallContext()  // ★ v3.11: 직전 통화 요약 컨텍스트가 새 녹음에 적용되지 않도록
         // ★ Android 14+ (targetSdk 34+): 포그라운드 서비스가 먼저 실행되어야 마이크 접근 가능
         // 1) 서비스 시작 요청
@@ -451,7 +496,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                     // 알림 표시
                     NotificationHelper.notifyRecordingSaved(getApplication(), savedFile.name)
 
-                    // ★ v3.0.2: SAF 폴더에도 즉시 저장 (임시이름으로 저장, 나중에 confirmFileName에서 최종이름으로 다시 저장)
+                    // ★ v3.0.2: SAF 폴더에도 즉시 저장 (임시이름으로 저장, 나중에 saveResults에서 최종이름으로 다시 저장)
                     try {
                         val audioSafUri = config.getSafUriForAudio()
                         if (audioSafUri.isNotBlank()) {
@@ -588,6 +633,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
     // ── 파일 및 파이프라인 ───────────────────────────────────────
 
     fun setAudioFile(file: File) {
+        onNewSource()
         clearCallContext()
         currentAudioFile = file
         _uiState.value = _uiState.value.copy(currentFile = file.name, currentFilePath = file.absolutePath)
@@ -605,6 +651,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
     fun listLocalSttFiles(): List<File> = fileManager.listSummaryFiles(config.sttSaveDir)
 
     fun setAudioFileFromUri(uri: Uri) {
+        onNewSource()
         clearCallContext()
         val context = getApplication<MeetingApp>()
         val inputStream = context.contentResolver.openInputStream(uri) ?: return
@@ -897,7 +944,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                         config.writeTextToSafSubDir(summaryText, obsidianUriImmediate, activeObsidianSubdir(), "${tempSummaryFileName}.md")
                         Log.d(TAG, "Obsidian immediate save done")
                     }
-                    updateUiState { it.copy(saveStatus = "✅ 회의록 저장 완료 — 파일이름을 입력해주세요...") }
+                    updateUiState { it.copy(saveStatus = "✅ 회의록 저장 완료 — 파일 정리 중...") }
                 } catch (e: Exception) {
                     Log.e(TAG, "Summary immediate save failed (non-critical)", e)
                 }
@@ -922,12 +969,9 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 pendingSttText = sttText
                 pendingSummaryText = summaryText
                 pendingAudioFile = audioFile
-                updateUiState { it.copy(
-                    showFileNameDialog = true,
-                    suggestedFileName = suggestedName,
-                    saveStatus = "파일이름을 입력해주세요..."
-                ) }
-                // 파이프라인은 여기서 중단 — confirmFileName()에서 저장+업로드 이어짐
+                // 파일명은 묻지 않는다 — 미리 입력한 제목, 없으면 제안 이름. 저장+업로드는 saveResults()
+                val finalName = uniqueName(customTitle().ifEmpty { suggestedName })
+                withContext(Dispatchers.Main) { saveResults(finalName) }
             } catch (e: Throwable) {
                 Log.e(TAG, "Pipeline error: ${e.javaClass.simpleName}", e)
                 val errorMsg = when (e) {
@@ -943,15 +987,16 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * 사용자가 파일이름을 확인/수정하고 저장 버튼을 눌렀을 때 호출
+     * 요약이 끝나면 정해진 파일이름으로 바로 호출
      * 파이프라인의 저장 + Drive 업로드를 이어서 실행
      */
-    fun confirmFileName(fileName: String) {
+    private fun saveResults(fileName: String) {
         val sttText = pendingSttText ?: return
         val summaryText = pendingSummaryText ?: return
         val audioFile = pendingAudioFile  // nullable — null in resummarize mode
 
-        _uiState.value = _uiState.value.copy(showFileNameDialog = false)
+        metaUsed = true
+        _uiState.value = _uiState.value.copy(fileTitle = null)
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -1196,20 +1241,6 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * 파일이름 다이얼로그에서 취소
      */
-    fun cancelFileName() {
-        _uiState.value = _uiState.value.copy(
-            showFileNameDialog = false,
-            isProcessing = false,
-            saveStatus = "저장 취소됨 (녹음파일은 이미 저장됨)"
-        )
-        pendingSttText = null
-        pendingSummaryText = null
-        pendingAudioFile = null
-        pendingMeetingId = -1L
-        clearCallContext()  // ★ v3.11
-        // savedRecordingFile은 유지 — 이미 저장된 녹음파일은 삭제하지 않음
-    }
-
     // ★ v3.7.20: STT·요약 파이프라인 동안 네트워크가 절전으로 끊기지 않도록 유지하는 락
     private var pipelineWakeLock: PowerManager.WakeLock? = null
     private var pipelineWifiLock: WifiManager.WifiLock? = null
@@ -1259,7 +1290,8 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
         return try {
             val fixed = withContext(Dispatchers.IO) {
                 geminiService.correctTranscript(
-                    sttText = r.second, apiKey = config.geminiApiKey, context = "",
+                    sttText = r.second, apiKey = config.geminiApiKey,
+                    context = FocusPerson.attendeeBlock(_uiState.value.attendees),
                     fixSpeakers = true,
                     onStatus = { s -> viewModelScope.launch(Dispatchers.Main) {
                         _uiState.value = _uiState.value.copy(sttStatus = s) } }
@@ -1440,6 +1472,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                                 sttText = sttText,
                                 apiKey = config.claudeApiKey,
                                 summaryMode = mode,
+                                customInstruction = extraInstruction(),
                                 onProgress = safeOnProgress
                             )
                             Pair(r.success, r.text)
@@ -1449,6 +1482,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                                 sttText = sttText,
                                 apiKey = config.chatGptApiKey,
                                 summaryMode = mode,
+                                customInstruction = extraInstruction(),
                                 onProgress = safeOnProgress
                             )
                             Pair(r.success, r.text)
@@ -1458,6 +1492,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                                 sttText = sttText,
                                 apiKey = config.geminiApiKey,
                                 summaryMode = mode,
+                                customInstruction = extraInstruction(),
                                 onProgress = safeOnProgress
                             )
                             Pair(r.success, r.text)
@@ -1651,6 +1686,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 // ★ v3.7.24: 재요약도 WakeLock+WifiLock 유지 + 네트워크 오류 시 최대 3회 재시도
                 //   (기존엔 락·재시도 없이 단발 호출 → 화면 꺼지면 connection abort로 그냥 실패)
                 var result = Pair(false, "알 수 없는 오류")
+                val instruction = extraInstruction(extraRequest)
                 acquirePipelineLocks()
                 try {
                     val maxTry = 3
@@ -1660,9 +1696,9 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                             kotlinx.coroutines.delay(if (attempt == 2) 3000L else 8000L)
                         }
                         result = when (aiEngine) {
-                            "claude" -> claudeService.summarize(sttText, config.claudeApiKey, summaryMode, customInstruction = extraRequest, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
-                            "chatgpt" -> chatGptService.summarize(sttText, config.chatGptApiKey, summaryMode, customInstruction = extraRequest, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
-                            else -> geminiService.summarize(sttText, config.geminiApiKey, summaryMode, customInstruction = extraRequest, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
+                            "claude" -> claudeService.summarize(sttText, config.claudeApiKey, summaryMode, customInstruction = instruction, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
+                            "chatgpt" -> chatGptService.summarize(sttText, config.chatGptApiKey, summaryMode, customInstruction = instruction, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
+                            else -> geminiService.summarize(sttText, config.geminiApiKey, summaryMode, customInstruction = instruction, onProgress = safeOnProgress).let { Pair(it.success, it.text) }
                         }
                         if (result.first) break
                         if (!isNetworkError(result.second)) break  // 비네트워크 오류는 재시도 무의미
@@ -1697,7 +1733,7 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
 
                 updateUiState { it.copy(
                     resummarizeProgress = 90,
-                    resummarizeStatus = "재요약 완료 — 파일이름 입력 대기"
+                    resummarizeStatus = "재요약 완료"
                 ) }
 
                 // 알림
@@ -1735,12 +1771,9 @@ class RecordingViewModel(app: Application) : AndroidViewModel(app) {
                 pendingSummaryText = summaryText
                 pendingAudioFile = null  // 재요약에는 오디오 파일 없음
 
-                updateUiState { it.copy(
-                    summaryText = summaryText,
-                    showFileNameDialog = true,
-                    suggestedFileName = suggestedName,
-                    saveStatus = "파일이름을 입력해주세요..."
-                ) }
+                updateUiState { it.copy(summaryText = summaryText) }
+                val finalName = uniqueName(customTitle().ifEmpty { suggestedName })
+                withContext(Dispatchers.Main) { saveResults(finalName) }
 
             } catch (e: Throwable) {
                 Log.e(TAG, "Resummarize error", e)

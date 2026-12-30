@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,10 +16,23 @@ android {
         applicationId = "com.krunventures.meetingrecorder"
         minSdk = 26
         targetSdk = 35
-        versionCode = 61
-        versionName = "3.14.8"
+        // 업데이트 시험용으로만 -PvcOverride=숫자
+        versionCode = (project.findProperty("vcOverride") as String?)?.toInt() ?: 66
+        versionName = "3.17.1"
         // 직원 공유용 빌드(-Pstaff)는 본당·단체회의 기능 제외
         buildConfigField("boolean", "PARISH", (!project.hasProperty("staff")).toString())
+        // 자동 업데이트 채널 — 본인용과 직원용이 서로 다르다
+        val channels = Properties().apply {
+            val f = rootProject.file("update_channels.properties")
+            if (f.exists()) f.inputStream().use { load(it) }
+        }
+        val channel = channels.getProperty(if (project.hasProperty("staff")) "staff" else "full", "")
+        buildConfigField("String", "UPDATE_CHANNEL_ID", "\"$channel\"")
+    }
+
+    // 업데이트용 APK(-Pnoseed)는 API 키 시드를 넣지 않는다 (공개 링크에 올라가므로)
+    if (project.hasProperty("noseed")) {
+        androidResources { ignoreAssetsPattern = "seed_config.json" }
     }
 
     buildTypes {

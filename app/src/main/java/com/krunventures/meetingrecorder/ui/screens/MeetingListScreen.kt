@@ -35,6 +35,7 @@ import com.krunventures.meetingrecorder.data.Meeting
 import com.krunventures.meetingrecorder.ui.components.MiniAudioPlayerRow
 import com.krunventures.meetingrecorder.ui.components.rememberAudioPlayerState
 import com.krunventures.meetingrecorder.ui.theme.*
+import com.krunventures.meetingrecorder.util.PdfExporter
 import com.krunventures.meetingrecorder.viewmodel.MeetingListViewModel
 import com.krunventures.meetingrecorder.viewmodel.RecordingViewModel
 
@@ -590,6 +591,33 @@ private fun MeetingFullScreenTextDialog(
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Filled.Close, "닫기")
+                    }
+                }
+                // ── PDF 출력 · 공유 ──
+                if (!isEditMode) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        fun exportPdf(action: (java.io.File) -> Unit) {
+                            try {
+                                action(PdfExporter.create(context, title, currentText))
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "PDF 실패: ${e.message?.take(80)}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        OutlinedButton(onClick = { exportPdf { PdfExporter.print(context, it) } },
+                            modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.Print, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("PDF 출력", fontSize = 13.sp)
+                        }
+                        OutlinedButton(onClick = { exportPdf { PdfExporter.share(context, it) } },
+                            modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.Share, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("PDF 공유", fontSize = 13.sp)
+                        }
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
